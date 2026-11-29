@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
 
 /**
@@ -44,6 +45,8 @@ export function useNotificationNavigation(ready: boolean) {
   const handled = useRef<string | null>(null);
 
   useEffect(() => {
+    if (Constants.appOwnership === 'expo') return;
+
     const flush = () => {
       const response = queued.current;
       if (!response) return;

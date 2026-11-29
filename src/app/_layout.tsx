@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import * as Notifications from "expo-notifications";
 import { SplashScreen, Stack } from "expo-router";
 import { useFonts } from "expo-font";
+import Constants from "expo-constants";
 import { Fraunces_700Bold } from "@expo-google-fonts/fraunces";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider, useAuth } from "@/features/auth/auth-context";
@@ -22,7 +23,7 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
  */
 function usePushRegistration(accessToken: string | null) {
   useEffect(() => {
-    if (!accessToken) return;
+    if (!accessToken || Constants.appOwnership === "expo") return;
 
     registerDevicePushToken().catch((error) =>
       console.warn("[push] không đăng ký được token:", error),
