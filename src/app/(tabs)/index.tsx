@@ -2,7 +2,8 @@ import { SymbolView } from "expo-symbols";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { NoticeBanner } from "@/components/feedback";
 import { Screen } from "@/components/screen";
 import { useWorkspaceData } from "@/features/account/use-workspace-data";
@@ -15,7 +16,8 @@ const parentArt = require("../../../assets/images/finteen/dashboard-parent-bg-v2
 
 export default function DashboardScreen() {
   const { session } = useAuth();
-  const { capacity, entitlement, error, group, loading, quota, reload, report, slots } = useWorkspaceData();
+  const [selectedGroupId, setSelectedGroupId] = useState("");
+  const { capacity, entitlement, error, group, loading, openGroups, quota, reload, report, slots } = useWorkspaceData(selectedGroupId);
   const teacher = session?.role === "TEACHER";
   const active = slots.filter((slot) => slot.status === "ACTIVE");
   const limit = Number(group?.slotLimit) || Number(quota?.limit) || (teacher ? 40 : 4);
@@ -34,6 +36,26 @@ export default function DashboardScreen() {
       {loading ? <ActivityIndicator color={colors.green} /> : null}
       {error ? <NoticeBanner kind="error" message={error} /> : null}
 
+      {teacher && openGroups.length > 1 ? (
+        <View style={styles.classPicker}>
+          <Text style={styles.classPickerLabel}>CHỌN LỚP ĐỂ THEO DÕI</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.classTabs}>
+            {openGroups.map((item) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: group?.id === item.id }}
+                key={item.id}
+                onPress={() => setSelectedGroupId(item.id)}
+                style={[styles.classTab, group?.id === item.id && styles.classTabActive]}
+              >
+                <Text numberOfLines={1} style={[styles.classTabName, group?.id === item.id && styles.classTabNameActive]}>{item.name}</Text>
+                <Text style={[styles.classTabMeta, group?.id === item.id && styles.classTabMetaActive]}>{Number(item.slotUsed) || 0}/{Number(item.slotLimit) || 0} học sinh</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
       <LinearGradient colors={["#123E2B", "#236A4B", "#358564"]} end={{ x: 1, y: 1 }} start={{ x: 0, y: 0 }} style={styles.hero}>
         <Image accessibilityLabel={teacher ? "Minh họa lớp học" : "Minh họa gia đình"} contentFit="cover" contentPosition="right center" source={teacher ? teacherArt : parentArt} style={styles.heroArt} />
         <LinearGradient colors={["rgba(12,48,33,.94)", "rgba(12,48,33,.72)", "rgba(12,48,33,.12)"]} end={{ x: 1, y: 0 }} start={{ x: 0, y: 0 }} style={styles.artShade} />
@@ -50,7 +72,7 @@ export default function DashboardScreen() {
         </View>
 
         <View style={styles.track}><View style={[styles.trackFill, { width: `${limit ? Math.min(100, active.length / limit * 100) : 0}%` }]} /></View>
-        <Pressable onPress={() => router.push("/(tabs)/journey")} style={({ pressed }) => [styles.manageButton, pressed && styles.pressed]}>
+        <Pressable onPress={() => router.push({ pathname: "/(tabs)/journey", params: group ? { groupId: group.id } : undefined })} style={({ pressed }) => [styles.manageButton, pressed && styles.pressed]}>
           <Text style={styles.manageText}>{teacher ? "Quản lý học sinh" : "Quản lý hồ sơ con"}</Text>
           <SymbolView name={{ ios: "arrow.right", android: "arrow_forward", web: "arrow_forward" }} size={19} tintColor={colors.ink} type="monochrome" />
         </Pressable>
@@ -92,7 +114,7 @@ export default function DashboardScreen() {
         <View style={styles.empty}><View style={styles.emptyIcon}><SymbolView name={{ ios: "person.badge.plus", android: "person_add", web: "person_add" }} size={27} tintColor={colors.greenDark} type="monochrome" /></View><Text style={styles.emptyTitle}>{teacher ? "Chưa có học sinh" : "Chưa có hồ sơ con"}</Text><Text style={styles.emptyText}>Mở phần quản lý để tạo hồ sơ đầu tiên.</Text></View>
       ) : null}
 
-      {active.length > 0 ? <Pressable onPress={() => router.push("/(tabs)/journey")} style={({ pressed }) => [styles.viewAll, pressed && styles.pressed]}><Text style={styles.viewAllText}>Xem tất cả {active.length} {teacher ? "học sinh" : "hồ sơ"}</Text><SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} size={18} tintColor={colors.greenDark} type="monochrome" /></Pressable> : null}
+      {active.length > 0 ? <Pressable onPress={() => router.push({ pathname: "/(tabs)/journey", params: group ? { groupId: group.id } : undefined })} style={({ pressed }) => [styles.viewAll, pressed && styles.pressed]}><Text style={styles.viewAllText}>Xem tất cả {active.length} {teacher ? "học sinh" : "hồ sơ"}</Text><SymbolView name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} size={18} tintColor={colors.greenDark} type="monochrome" /></Pressable> : null}
     </Screen>
   );
 }
@@ -103,6 +125,7 @@ function StatCard({ icon, label, value, tone }: { icon: { ios: string; android: 
 
 const styles = StyleSheet.create({
   flex:{flex:1},greetingBlock:{marginTop:-4},kicker:{...type.eyebrow,color:colors.greenDark},greeting:{color:colors.ink,fontSize:29,lineHeight:35,fontWeight:"900",letterSpacing:-.8,marginTop:4},sub:{color:colors.muted,fontSize:13,lineHeight:19,marginTop:3},
+  classPicker:{gap:8},classPickerLabel:{...type.eyebrow,color:colors.greenDark},classTabs:{gap:8,paddingRight:8},classTab:{minWidth:132,maxWidth:190,paddingVertical:10,paddingHorizontal:13,borderRadius:14,backgroundColor:colors.white,borderWidth:1,borderColor:colors.line},classTabActive:{backgroundColor:colors.ink,borderColor:colors.ink},classTabName:{color:colors.ink,fontSize:11,fontWeight:"900"},classTabNameActive:{color:colors.yellow},classTabMeta:{color:colors.muted,fontSize:8,marginTop:4},classTabMetaActive:{color:"#C7D9D0"},
   avatar:{width:46,height:46,borderRadius:15,backgroundColor:colors.ink,alignItems:"center",justifyContent:"center",...shadow.button},avatarText:{color:colors.yellow,fontSize:11,fontWeight:"900"},
   hero:{borderRadius:28,padding:20,overflow:"hidden",backgroundColor:colors.ink,...shadow.large},heroArt:{position:"absolute",left:0,right:0,top:0,height:205,opacity:.95},artShade:{position:"absolute",left:0,right:0,top:0,height:205},heroTop:{flexDirection:"row",alignItems:"flex-start",gap:10,zIndex:2},heroLabel:{color:"#C7D9D0",fontSize:9,fontWeight:"900",letterSpacing:1},heroTitle:{color:colors.white,fontSize:21,fontWeight:"900",marginTop:5,maxWidth:205},status:{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:9,paddingVertical:7,borderRadius:11,backgroundColor:"rgba(255,255,255,.16)"},statusDot:{width:7,height:7,borderRadius:4,backgroundColor:colors.yellow},statusText:{color:colors.white,fontSize:7,fontWeight:"900",letterSpacing:.6},
   capacityRow:{flexDirection:"row",alignItems:"flex-end",gap:10,marginTop:24,zIndex:2},capacityValue:{color:colors.white,fontSize:38,lineHeight:42,fontWeight:"900",letterSpacing:-1.2},capacityLimit:{color:"#9FC2B1",fontSize:20},capacityLabel:{color:"#AFCABE",fontSize:9,lineHeight:13,marginTop:2},
