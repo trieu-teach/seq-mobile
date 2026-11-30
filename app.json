@@ -50,8 +50,9 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "36475658-0100-40e6-95a9-3f9f85e"
+        "projectId": "59a846c2-4fc0-42b9-a199-4abc780b3031"
       }
-    }
+    },
+    "owner": "trieungse182933"
   }
 }
