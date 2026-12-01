@@ -86,7 +86,26 @@ export type QuizResults = {
   rows: QuizResultRow[];
 };
 export type QuizSlotResult = {
-  answers: { questionId: string; stem: string; correct: boolean }[];
+  slotId: string;
+  score: number;
+  totalQuestions: number;
+  submittedAt: string;
+  answers: {
+    questionId: string;
+    stem: string;
+    chosenIndex: number | null;
+    correctIndex: number;
+    correct: boolean;
+  }[];
+  paper: {
+    pos: number;
+    questionId: string;
+    stem: string;
+    options: string[];
+    chosen: number | null;
+    correct: boolean;
+    correctPos: number;
+  }[] | null;
 };
 
 export type LearnerIndicators = {
