@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import QRCode from 'react-native-qrcode-svg';
-import { groupsApi, paymentsApi, plansApi, type AccountPlan, type Payment, type Plan, type SlotQuota } from '@/api';
-import { NoticeBanner } from '@/components/feedback';
+import { ApiError, groupsApi, paymentsApi, plansApi, type AccountPlan, type Payment, type Plan, type SlotQuota } from '@/api';
+import { ConfirmDialog, NoticeBanner } from '@/components/feedback';
 import { Screen } from '@/components/screen';
 import { Card, Pill } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
@@ -23,6 +23,9 @@ export default function SubscribeScreen() {
   const [payment, setPayment] = useState<Payment | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
   const [paymentState, setPaymentState] = useState<'PENDING' | 'PAID' | 'FAILED' | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [closingPayment, setClosingPayment] = useState(false);
+  const [paidBeforeClose, setPaidBeforeClose] = useState(false);
 
   const loadData = useCallback(async () => {
       try {
@@ -57,6 +60,7 @@ export default function SubscribeScreen() {
 
   async function buy(plan: Plan, addon: boolean) {
     if (!session) { router.push('/login'); return; }
+    if (paymentState === 'PENDING') { setError('Bạn đang có một đơn chờ thanh toán. Hãy hoàn tất hoặc hủy đơn hiện tại trước.'); return; }
     setBusy(plan.kind); setError(''); setSelectedPlan(plan);
     try {
       const packCount = Math.max(1, Math.floor(Number(packs[plan.kind]) || 1));
@@ -66,18 +70,39 @@ export default function SubscribeScreen() {
     finally { setBusy(null); }
   }
 
-  const cancelPending=useCallback(async (reason='Người dùng hủy trên mobile') => {
-    if (!payment || paymentState !== 'PENDING') return true;
-    try { await paymentsApi.cancel(payment.orderCode,reason); setPayment(null);setSelectedPlan(null);setPaymentState(null);await loadData();return true; }
-    catch (cause) { setError(cause instanceof Error?cause.message:'Không thể hủy đơn thanh toán.');return false; }
-  },[loadData,payment,paymentState]);
-  const closeScreen=useCallback(async () => {
-    if (!await cancelPending('Người dùng đóng màn thanh toán trên mobile')) return;
+  const leaveScreen=useCallback(() => {
     if(router.canGoBack())router.back();else router.replace('/');
-  },[cancelPending]);
-  useEffect(()=>{const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{if(paymentState!=='PENDING')return false;void closeScreen();return true;});return()=>subscription.remove();},[closeScreen,paymentState]);
+  },[]);
+  const requestClose=useCallback(() => {
+    if (paymentState === 'PENDING') { setConfirmClose(true); return; }
+    leaveScreen();
+  },[leaveScreen,paymentState]);
+  const confirmCancelAndClose=useCallback(async () => {
+    const pendingOrderCode = paymentState === 'PENDING' ? payment?.orderCode : null;
+    if (pendingOrderCode == null) { setConfirmClose(false); leaveScreen(); return; }
+    setClosingPayment(true);
+    try {
+      await paymentsApi.cancel(pendingOrderCode, 'Người dùng đóng màn thanh toán trên mobile');
+    } catch (cause) {
+      if (cause instanceof ApiError && (cause.code === 4005 || cause.code === 4006)) {
+        try {
+          const latest = await paymentsApi.status(pendingOrderCode);
+          if (latest.status === 'PAID') {
+            setPaymentState('PAID');
+            await refreshAccount(); await loadData();
+            setConfirmClose(false); setPaidBeforeClose(true); setClosingPayment(false);
+            return;
+          }
+        } catch { /* The order is absent/inaccessible, so there is nothing left to cancel. */ }
+      }
+      // 4004 and network failures must not trap the user. A still-pending order expires on the server.
+    }
+    setConfirmClose(false); setPayment(null); setSelectedPlan(null); setPaymentState(null); setClosingPayment(false);
+    leaveScreen();
+  },[leaveScreen,loadData,payment?.orderCode,paymentState,refreshAccount]);
+  useEffect(()=>{const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{if(paymentState!=='PENDING')return false;requestClose();return true;});return()=>subscription.remove();},[paymentState,requestClose]);
 
-  return <Screen title="Gói đăng ký" subtitle="Chọn không gian phù hợp cho gia đình hoặc lớp học" action={<Pressable accessibilityLabel="Đóng" onPress={() => void closeScreen()} style={styles.close}><Text style={styles.closeText}>×</Text></Pressable>}>
+  return <Screen title="Gói đăng ký" subtitle="Chọn không gian phù hợp cho gia đình hoặc lớp học" action={<Pressable accessibilityLabel="Đóng" onPress={requestClose} style={styles.close}><Text style={styles.closeText}>×</Text></Pressable>}>
     {error ? <NoticeBanner kind="error" message={error} onClose={() => setError('')} /> : null}
     {session ? <Card style={styles.currentPlan}>
       <View style={styles.currentTop}><View><Text style={styles.currentEyebrow}>GÓI ĐANG CÓ</Text><Text style={styles.currentTitle}>{session.account.plans.length ? session.account.plans.map(planName).join(' + ') : 'Chưa có gói học tập'}</Text></View><Pill color={session.account.plans.length ? colors.greenSoft : colors.yellowSoft}>{session.account.plans.length ? 'ĐANG HOẠT ĐỘNG' : 'CHƯA CÓ GÓI'}</Pill></View>
@@ -93,7 +118,7 @@ export default function SubscribeScreen() {
       {paymentState === 'FAILED' ? <NoticeBanner kind="error" message="Đơn đã hủy hoặc hết hạn. Bạn có thể tạo đơn mới." /> : null}
       <Info label="Mã ngân hàng (BIN)" value={payment.bin} /><Info label="Số tài khoản" value={payment.accountNumber} /><Info label="Chủ tài khoản" value={payment.accountName} /><Info label="Số tiền" value={formatPrice(payment.amount)} /><Info label="Nội dung" value={payment.description} />
       <Text style={styles.expiry}>Đơn hết hạn lúc {new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }).format(new Date(payment.expiresAt))}.</Text>
-      {paymentState === 'PENDING' ? <Pressable onPress={() => void cancelPending()} style={styles.cancel}><Text style={styles.cancelText}>Hủy đơn thanh toán</Text></Pressable> : null}
+      {paymentState === 'PENDING' ? <Pressable onPress={()=>setConfirmClose(true)} style={styles.cancel}><Text style={styles.cancelText}>Hủy đơn thanh toán</Text></Pressable> : null}
       {paymentState === 'PAID' ? <Pressable onPress={() => router.replace('/(tabs)')} style={styles.buy}><Text style={styles.buyText}>Vào ứng dụng</Text></Pressable> : null}
     </Card> : null}
     {loading ? <ActivityIndicator color={colors.green} /> : plans.length ? plans.map((plan) => { const owned = session?.account.plans.includes(plan.kind); const packCount=Math.max(1,Math.floor(Number(packs[plan.kind])||1)); return <Card key={plan.kind} style={plan.kind === 'PARENT' ? styles.featured : undefined}>
@@ -102,10 +127,12 @@ export default function SubscribeScreen() {
       <View style={styles.durationRow}><Text style={styles.durationRowLabel}>{owned ? `${plan.addonSlots ?? 0} lượt hồ sơ mỗi gói bổ sung` : 'Mua một lần'}</Text><Text style={styles.durationRowValue}>{owned ? `+${Number(plan.addonSlots ?? 0) * packCount} lượt` : 'Dùng vĩnh viễn'}</Text></View>
       {owned && plan.addonPrice != null ? <View style={styles.packRow}><Text style={styles.durationRowLabel}>Số gói bổ sung</Text><TextInput keyboardType="number-pad" value={packs[plan.kind]} onChangeText={(value)=>setPacks((current)=>({...current,[plan.kind]:value.replace(/\D/g,'')}))} style={styles.packInput}/></View> : null}
       <View style={styles.benefits}><Text style={styles.benefit}>✓ Theo dõi hành trình và tiến bộ</Text><Text style={styles.benefit}>✓ Xem báo cáo và kết quả bài kiểm tra</Text><Text style={styles.benefit}>✓ Quản lý hồ sơ của con hoặc học sinh</Text></View>
-      <Pressable disabled={busy !== null || Boolean(owned && plan.addonPrice == null)} onPress={() => buy(plan, Boolean(owned))} style={({ pressed }) => [styles.buy, pressed && styles.pressed, busy && styles.disabled]}>{busy === plan.kind ? <ActivityIndicator color={colors.yellow} /> : <View style={styles.buyCopy}><Text style={styles.buyText}>{session ? (owned ? plan.addonPrice == null ? 'Chưa mở bán lượt bổ sung' : `Mua ${packCount} gói bổ sung` : `Mua ${planName(plan.kind)}`) : 'Đăng nhập để mua'}</Text>{session ? <Text style={styles.buyDuration}>{owned ? `Nhận thêm ${Number(plan.addonSlots ?? 0) * packCount} lượt hồ sơ` : 'Quyền sử dụng vĩnh viễn'}</Text> : null}</View>}</Pressable>
+      <Pressable disabled={busy !== null || paymentState === 'PENDING' || Boolean(owned && plan.addonPrice == null)} onPress={() => buy(plan, Boolean(owned))} style={({ pressed }) => [styles.buy, pressed && styles.pressed,(busy || paymentState === 'PENDING')&&styles.disabled]}>{busy === plan.kind ? <ActivityIndicator color={colors.yellow} /> : <View style={styles.buyCopy}><Text style={styles.buyText}>{paymentState === 'PENDING'?'Đang có đơn chờ thanh toán':session ? (owned ? plan.addonPrice == null ? 'Chưa mở bán lượt bổ sung' : `Mua ${packCount} gói bổ sung` : `Mua ${planName(plan.kind)}`) : 'Đăng nhập để mua'}</Text>{session ? <Text style={styles.buyDuration}>{owned ? `Nhận thêm ${Number(plan.addonSlots ?? 0) * packCount} lượt hồ sơ` : 'Quyền sử dụng vĩnh viễn'}</Text> : null}</View>}</Pressable>
     </Card>}) : <Card><Text style={styles.emptyTitle}>Chưa có gói đang mở bán</Text><Text style={styles.note}>Bảng giá sẽ xuất hiện tại đây khi quản trị viên bật gói.</Text></Card>}
     {session ? <Card><View style={styles.historyHead}><Text style={styles.sectionTitle}>Lịch sử thanh toán</Text><Pressable onPress={()=>void loadData()}><Text style={styles.reloadText}>Làm mới</Text></Pressable></View>{history.length ? history.map((item)=><View key={item.orderCode} style={styles.historyRow}><View style={styles.flex}><Text style={styles.validityName}>#{item.orderCode} · {planName(item.kind ?? 'PARENT')}</Text><Text style={styles.quotaMeta}>{item.purpose === 'ADDON' ? `Mua thêm ${Number(item.slots||item.addonSlots||0)>0?`${Number(item.slots||item.addonSlots)} lượt hồ sơ`:`${item.packs??1} gói bổ sung`}` : item.purpose==='RENEW'?'Giao dịch cũ':'Mua gói'} · {formatPaymentDate(item.paidAt ?? item.createdAt)}</Text></View><View><Text style={styles.historyAmount}>{formatPrice(item.amount)}</Text><Text style={styles.historyStatus}>{paymentStatus(item.status)}</Text></View></View>) : <Text style={styles.currentText}>Bạn chưa có giao dịch thanh toán nào.</Text>}{hasMoreHistory?<Pressable onPress={async()=>{try{const next=historyPage+1;const response=await paymentsApi.list(next,10);const rows=Array.isArray(response)?response:response.content??[];setHistory((current)=>[...current,...rows]);setHistoryPage(next);setHasMoreHistory(rows.length===10);}catch(cause){setError(cause instanceof Error?cause.message:'Không thể tải thêm giao dịch.');}}} style={styles.moreButton}><Text style={styles.moreText}>Xem thêm giao dịch</Text></Pressable>:null}</Card> : null}
     {!session ? <Text style={styles.note}>Bạn cần đăng nhập và có gói Phụ huynh hoặc Giáo viên để sử dụng ứng dụng.</Text> : null}
+    <ConfirmDialog visible={confirmClose} title="Hủy đơn và đóng?" description="Đơn đang chờ thanh toán sẽ được hủy. Bạn có chắc muốn rời màn hình này?" confirmLabel="Hủy đơn và đóng" destructive busy={closingPayment} onCancel={()=>setConfirmClose(false)} onConfirm={()=>void confirmCancelAndClose()}/>
+    <ConfirmDialog visible={paidBeforeClose} title="Thanh toán thành công" description="Tiền vừa được ghi nhận trước khi đơn bị hủy. Quyền lợi và số lượt của bạn đã được cập nhật." confirmLabel="Đóng" onCancel={leaveScreen} onConfirm={leaveScreen}/>
   </Screen>;
 }
 

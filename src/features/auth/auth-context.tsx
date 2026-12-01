@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { ApiError, authApi, type Account, type AccountPlan, type TokenResult } from '@/api';
 import { setApiAccessToken, setApiUnauthorizedHandler } from '@/api/client';
@@ -33,7 +33,7 @@ type AuthContextValue = { isLoading: boolean; session: Session | null; refreshAc
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function messageOf(error: unknown) { return error instanceof ApiError || error instanceof Error ? error.message : 'Đã có lỗi xảy ra. Vui lòng thử lại.'; }
-function isInvalidSession(error: unknown) { return error instanceof ApiError && (error.status === 401 || error.code === 3003); }
+function isInvalidSession(error: unknown) { return error instanceof ApiError && error.code === 3003; }
 function normalizeRole(role: string) {
   return role.trim().toUpperCase().replace(/^ROLE_/, '');
 }
@@ -71,12 +71,18 @@ async function storeSession(session: Session | null) {
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  async function clearSession() {
-    await unregisterDevicePushToken().catch(() => undefined);
-    await clearPushNotifications().catch(() => undefined);
-    setApiAccessToken(null);
-    setSession(null);
-    await storeSession(null);
+  const clearingSession = useRef<Promise<void> | null>(null);
+  function clearSession() {
+    if (clearingSession.current) return clearingSession.current;
+    const operation = (async () => {
+      await unregisterDevicePushToken().catch(() => undefined);
+      await clearPushNotifications().catch(() => undefined);
+      setApiAccessToken(null);
+      setSession(null);
+      await storeSession(null);
+    })().finally(() => { clearingSession.current = null; });
+    clearingSession.current = operation;
+    return operation;
   }
   useEffect(() => {
     setApiUnauthorizedHandler(clearSession);

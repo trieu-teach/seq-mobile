@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { NoticeBanner } from '@/components/feedback';
 import { Screen } from '@/components/screen';
@@ -21,6 +21,11 @@ export default function ReportsScreen() {
   const [groupId, setGroupId] = useState(requestedGroupId ?? '');
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
+  useFocusEffect(useCallback(() => {
+    if (!requestedGroupId) return;
+    // Route params are external navigation state and can change while this tab remains mounted.
+    setGroupId(requestedGroupId); setStatus(''); setSearch('');
+  }, [requestedGroupId]));
   const teacher = session?.role === 'TEACHER';
   const report = reports.find((item) => item.group.id === groupId) ?? reports[0] ?? null;
   const normalizedSearch = search.trim().toLocaleLowerCase('vi');

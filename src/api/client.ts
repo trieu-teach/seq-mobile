@@ -45,7 +45,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   try { data = (await response.json()) as ApiEnvelope<T>; }
   catch { throw new ApiError('Máy chủ trả dữ liệu không hợp lệ.', null, response.status); }
   if (!response.ok || data.code !== 0) {
-    if (authenticated && (response.status === 401 || data.code === 3003)) void unauthorizedHandler?.();
+    if (authenticated && data.code === 3003) void unauthorizedHandler?.();
     throw new ApiError(errorMessage(data.code, data.message), data.code, response.status);
   }
   return data.result;
