@@ -35,6 +35,9 @@ const parentStyles=StyleSheet.create({busy:{position:'absolute',top:12,right:12,
 function TeacherQuiz() {
   const params=useLocalSearchParams<{saved?:string;quizId?:string}>(); const [groups,setGroups]=useState<Group[]>([]); const [groupId,setGroupId]=useState(''); const groupIdRef=useRef(''); const [quizzes,setQuizzes]=useState<QuizSummary[]>([]); const [loading,setLoading]=useState(true); const [error,setError]=useState(''); const [message,setMessage]=useState(params.saved==='created'?'Đã tạo đề nháp.':params.saved==='updated'?'Đã cập nhật đề nháp.':''); const [confirm,setConfirm]=useState<{quiz:QuizSummary;type:'publish'|'delete'}|null>(null); const [results,setResults]=useState<QuizResults|null>(null); const [detail,setDetail]=useState<QuizDetail|null>(null); const [busy,setBusy]=useState(false);
   const [search,setSearch]=useState(''); const [quizStatus,setQuizStatus]=useState<'ALL'|'DRAFT'|'PUBLISHED'>('ALL');
+  // Route params can change while the tab remains mounted after creating or editing a draft.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(()=>{if(params.saved==='created')setMessage('Đã tạo đề nháp.');else if(params.saved==='updated')setMessage('Đã cập nhật đề nháp.');},[params.saved]);
   // Bấm push "bài kiểm tra đã nộp": mở thẳng kết quả của đề đó.
   const pushQuizId = params.quizId;
   useEffect(() => {

@@ -188,4 +188,5 @@ export type GroupReport = {
     quizSubmitted: number;
     averageScore: number | null;
   }[];
+  chapters?: { number: number; title: string; finished: number; submitted: number }[];
 };

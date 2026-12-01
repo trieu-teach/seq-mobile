@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { AuthScreen } from '@/components/auth-screen';
 import { NoticeBanner } from '@/components/feedback';
 import { useAuth } from '@/features/auth/auth-context';
@@ -9,10 +9,11 @@ import { colors, radius } from '@/theme/tokens';
 const background = require('../../assets/images/finteen/login-bg-v3.png');
 
 export default function RegisterScreen() {
+  const {verify}=useLocalSearchParams<{verify?:string}>();
   const { register, resendVerification, verifyRegistration } = useAuth();
-  const [step, setStep] = useState<'details' | 'otp'>('details');
+  const [step, setStep] = useState<'details' | 'otp'>(verify?'otp':'details');
   const [displayName, setDisplayName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(verify??'');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -20,7 +21,7 @@ export default function RegisterScreen() {
   const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(verify?'Tài khoản chưa xác thực. Nhập mã đã gửi tới email hoặc yêu cầu gửi lại mã.':'');
 
   useEffect(() => {
     if (!cooldown) return;

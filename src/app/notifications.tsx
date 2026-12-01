@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Tex
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { notificationsApi, type AppNotification } from '@/api';
 import { NoticeBanner } from '@/components/feedback';
+import { notificationTarget } from '@/features/notifications/notification-navigation';
 import { colors, radius, shadow, spacing, type } from '@/theme/tokens';
 
 const PAGE_SIZE = 20;
@@ -48,12 +49,8 @@ export default function NotificationsScreen() {
       setUnreadCount((count) => Math.max(0, count - 1));
       try { await notificationsApi.markRead(item.id); } catch { void load(); return; }
     }
-    const action = item.action;
-    if (!action?.resourceId) return;
-    if (action.type === 'OPEN_LEARNER_REPORT') router.push({ pathname: '/learner/[id]', params: { id: action.resourceId } });
-    else if (action.type === 'OPEN_QUIZ_RESULTS') router.push('/(tabs)/quiz');
-    else if (action.type === 'OPEN_LEARNER_LIST') router.push('/(tabs)/journey');
-    else if (action.type === 'OPEN_GROUP_REPORT') router.push('/(tabs)/rewards');
+    const target = notificationTarget(item.action ? { actionType: item.action.type, resourceId: item.action.resourceId } : undefined);
+    if (target) router.push(target as never);
   }, [load]);
 
   async function markAllRead() {

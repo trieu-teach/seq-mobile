@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, type PropsWithChildren, useContext, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 import { ApiError, authApi, type Account, type AccountPlan, type TokenResult } from '@/api';
-import { setApiAccessToken } from '@/api/client';
+import { setApiAccessToken, setApiUnauthorizedHandler } from '@/api/client';
 import { unregisterDevicePushToken, clearPushNotifications } from '@/features/notifications/push-notifications';
 
 const SESSION_KEY = 'finteen.account.session.v1';
@@ -28,11 +28,12 @@ export type Session = {
   accessToken: string;
   expiresAt: number;
 };
-type Result = { ok: true; hasPlan?: boolean } | { ok: false; message: string };
+type Result = { ok: true; hasPlan?: boolean } | { ok: false; message: string; code?: number | null };
 type AuthContextValue = { isLoading: boolean; session: Session | null; refreshAccount: () => Promise<Result>; register: (email: string, password: string, displayName: string, phone?: string) => Promise<Result>; verifyRegistration: (email: string, otp: string) => Promise<Result>; resendVerification: (email: string) => Promise<Result>; setRole: (role: AccountRole) => Promise<Result>; signIn: (email: string, password: string) => Promise<Result>; changePassword: (oldPassword: string, newPassword: string) => Promise<Result>; signOut: () => Promise<void> };
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function messageOf(error: unknown) { return error instanceof ApiError || error instanceof Error ? error.message : 'Đã có lỗi xảy ra. Vui lòng thử lại.'; }
+function isInvalidSession(error: unknown) { return error instanceof ApiError && (error.status === 401 || error.code === 3003); }
 function normalizeRole(role: string) {
   return role.trim().toUpperCase().replace(/^ROLE_/, '');
 }
@@ -70,12 +71,23 @@ async function storeSession(session: Session | null) {
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  async function establishSession(token: TokenResult) {
+  async function clearSession() {
+    await unregisterDevicePushToken().catch(() => undefined);
+    await clearPushNotifications().catch(() => undefined);
+    setApiAccessToken(null);
+    setSession(null);
+    await storeSession(null);
+  }
+  useEffect(() => {
+    setApiUnauthorizedHandler(clearSession);
+    return () => setApiUnauthorizedHandler(null);
+  }, []);
+  async function establishSession(token: TokenResult, preferredRole?: AccountRole) {
     if (!token.accessToken || !(token.expiresIn > 0)) throw new ApiError('Máy chủ chưa trả phiên đăng nhập hợp lệ.');
     setApiAccessToken(token.accessToken);
     try {
       const account = await authApi.me();
-      const role = allowedRole(account);
+      const role = allowedRole(account, preferredRole);
       const next: Session = {
         account,
         accountId: account.id,
@@ -108,7 +120,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
         const refreshed: Session = { ...saved, account, accountId: account.id, email: account.email, displayName: account.displayName, role };
         setSession(refreshed); await storeSession(refreshed);
       }
-      catch { setApiAccessToken(null); await storeSession(null); }
+      catch (error) {
+        if (isInvalidSession(error) || error instanceof UnsupportedMobileRoleError) await clearSession();
+        else setSession(saved);
+      }
     })().finally(() => setIsLoading(false));
   }, []);
   const value = useMemo<AuthContextValue>(() => ({
@@ -122,11 +137,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         await storeSession(next);
         return { ok: true };
       } catch (error) {
-        if (error instanceof UnsupportedMobileRoleError) {
-          setApiAccessToken(null);
-          setSession(null);
-          await storeSession(null);
-        }
+        if (error instanceof UnsupportedMobileRoleError || isInvalidSession(error)) await clearSession();
         return { ok: false, message: messageOf(error) };
       }
     },
@@ -139,9 +150,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setSession(next); await storeSession(next);
       return { ok: true };
     },
-    async signIn(email, password) { try { const next = await establishSession(await authApi.login(email, password)); return { ok: true, hasPlan: next.account.plans.length > 0 }; } catch (error) { return { ok: false, message: messageOf(error) }; } },
-    async changePassword(oldPassword, newPassword) { try { await establishSession(await authApi.changePassword(oldPassword, newPassword)); return { ok: true }; } catch (error) { return { ok: false, message: messageOf(error) }; } },
-    async signOut() { await unregisterDevicePushToken(); await clearPushNotifications(); setApiAccessToken(null); setSession(null); await storeSession(null); },
+    async signIn(email, password) { try { const next = await establishSession(await authApi.login(email, password)); return { ok: true, hasPlan: next.account.plans.length > 0 }; } catch (error) { return { ok: false, message: messageOf(error), code:error instanceof ApiError?error.code:null }; } },
+    async changePassword(oldPassword, newPassword) { try { await establishSession(await authApi.changePassword(oldPassword, newPassword),session?.role); return { ok: true }; } catch (error) { return { ok: false, message: messageOf(error) }; } },
+    async signOut() { await clearSession(); },
   }), [isLoading, session]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

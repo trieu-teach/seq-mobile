@@ -26,8 +26,9 @@ export function notificationTarget(data: Record<string, unknown> | undefined) {
     case 'OPEN_QUIZ_RESULTS':
       return { pathname: '/(tabs)/quiz', params: resourceId ? { quizId: resourceId } : {} };
     case 'OPEN_LEARNER_LIST':
-    case 'OPEN_GROUP_REPORT':
       return { pathname: '/(tabs)/journey', params: resourceId ? { groupId: resourceId } : {} };
+    case 'OPEN_GROUP_REPORT':
+      return { pathname: '/(tabs)/rewards', params: resourceId ? { groupId: resourceId } : {} };
     default:
       return { pathname: '/(tabs)' };
   }

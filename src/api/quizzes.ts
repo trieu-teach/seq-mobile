@@ -12,12 +12,7 @@ export const quizzesApi = {
     const query = params.toString();
     return apiRequest<QuestionPage>(`/api/questions${query ? `?${query}` : ''}`, { authenticated: true });
   },
-  myQuestions: (filters: { q?: string; standard?: string; concept?: string; pool?: string } = {}) => {
-    const params = new URLSearchParams();
-    Object.entries(filters).forEach(([key, value]) => { if (value?.trim()) params.set(key, value.trim()); });
-    const query = params.toString();
-    return apiRequest<QuestionPage>(`/api/questions/mine${query ? `?${query}` : ''}`, { authenticated: true });
-  },
+  myQuestions: () => apiRequest<QuestionPage>('/api/questions/mine', { authenticated: true }),
   createMyQuestions: (questions: QuestionInput[]) => apiRequest<CreatedQuestionReference[]>('/api/questions/mine', { authenticated: true, body: questions }),
   updateMyQuestion: (questionId: string, question: QuestionInput) => apiRequest<Question>(`/api/questions/mine/${idPath(questionId)}`, { authenticated: true, method: 'PUT', body: question }),
   deleteMyQuestion: (questionId: string) => apiRequest<void>(`/api/questions/mine/${idPath(questionId)}`, { authenticated: true, method: 'DELETE' }),
