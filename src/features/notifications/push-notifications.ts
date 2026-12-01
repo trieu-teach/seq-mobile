@@ -1,4 +1,5 @@
 import * as Notifications from "expo-notifications";
+import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { deviceTokenApi } from "@/api/device-tokens";
 
@@ -8,8 +9,44 @@ import { deviceTokenApi } from "@/api/device-tokens";
  */
 export const PUSH_CHANNEL_ID = "default";
 
-/** Token đã đăng ký với BE, giữ lại để xoá đúng dòng khi đăng xuất. */
+/**
+ * Token đã đăng ký với BE. Giữ cả trên đĩa: app bị kill rồi mở lại thì biến trong
+ * RAM mất, nếu chỉ dựa vào RAM thì lúc đăng xuất không biết token nào để xoá và
+ * tài khoản cũ vẫn nhận tin trên máy này.
+ */
+const TOKEN_KEY = "finteen.push.device-token.v1";
 let cachedToken: string | null = null;
+
+async function rememberToken(token: string) {
+  cachedToken = token;
+  try {
+    if (Platform.OS === "web") globalThis.localStorage?.setItem(TOKEN_KEY, token);
+    else await SecureStore.setItemAsync(TOKEN_KEY, token);
+  } catch (error) {
+    console.warn("[push] không lưu được token thiết bị:", error);
+  }
+}
+
+async function readRememberedToken(): Promise<string | null> {
+  if (cachedToken) return cachedToken;
+  try {
+    if (Platform.OS === "web") return globalThis.localStorage?.getItem(TOKEN_KEY) ?? null;
+    return (await SecureStore.getItemAsync(TOKEN_KEY)) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Máy chưa từng ghi nhớ token (bản cũ) — hỏi thẳng FCM, không cần quyền thông báo. */
+async function readCurrentFcmToken(): Promise<string | null> {
+  if (Platform.OS !== "android") return null;
+  try {
+    const { data } = await Notifications.getDevicePushTokenAsync();
+    return data ? String(data) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * App đang mở thì tin vẫn phải hiện. Không đặt handler này, Android chỉ rung ở
@@ -62,14 +99,14 @@ export async function getDevicePushToken(): Promise<string | null> {
 export async function registerDevicePushToken(): Promise<void> {
   const token = await getDevicePushToken();
   if (!token) return;
-  cachedToken = token;
+  await rememberToken(token);
   await deviceTokenApi.register(token);
 }
 
 /** FCM cấp token mới: gửi ngay để BE cập nhật dòng của máy này. */
 export async function syncDevicePushToken(token: string): Promise<void> {
   if (!token) return;
-  cachedToken = token;
+  await rememberToken(token);
   await deviceTokenApi.register(token);
 }
 
@@ -78,12 +115,31 @@ export async function syncDevicePushToken(token: string): Promise<void> {
  * Không có token thì thôi; lỗi mạng chỉ log (lần đăng nhập sau token sẽ đổi chủ).
  */
 export async function unregisterDevicePushToken(): Promise<void> {
-  const token = cachedToken;
+  const token = cachedToken ?? (await readRememberedToken()) ?? (await readCurrentFcmToken());
   cachedToken = null;
   if (!token) return;
   try {
     await deviceTokenApi.unregister(token);
+    // Xoá dòng thành công (hoặc token không còn thuộc tài khoản này) thì quên luôn.
+    if (Platform.OS === "web") globalThis.localStorage?.removeItem(TOKEN_KEY);
+    else await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
   } catch (error) {
+    // Giữ token trên đĩa để lần đăng xuất sau còn thử lại.
     console.warn("[push] không xoá được token khỏi BE:", error);
+  }
+}
+
+/**
+ * Xoá tin của app còn nằm trong khay hệ thống. Khay Android không biết tài khoản:
+ * đăng xuất rồi đăng nhập tài khoản khác mà không xoá thì tin của tài khoản cũ vẫn
+ * hiện ở màn khoá / thanh thông báo.
+ */
+export async function clearPushNotifications(): Promise<void> {
+  if (Platform.OS === "web") return;
+  try {
+    await Notifications.dismissAllNotificationsAsync();
+    await Notifications.setBadgeCountAsync(0);
+  } catch (error) {
+    console.warn("[push] không xoá được thông báo cũ:", error);
   }
 }
