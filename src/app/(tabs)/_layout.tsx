@@ -78,13 +78,13 @@ const styles = StyleSheet.create({
   },
   label: {
     color: "#87938C",
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: "700",
     marginTop: 2,
   },
   labelActive: {
     color: colors.ink,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "900",
   },
 });
