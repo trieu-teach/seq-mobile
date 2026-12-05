@@ -3,14 +3,16 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import { router, useLocalSearchParams } from 'expo-router';
 import { AuthScreen } from '@/components/auth-screen';
 import { NoticeBanner } from '@/components/feedback';
+import { GoogleAuthButton } from '@/components/google-auth-button';
 import { useAuth } from '@/features/auth/auth-context';
+import { googleSignInAvailable } from '@/features/auth/google-auth';
 import { colors, radius } from '@/theme/tokens';
 
 const background = require('../../assets/images/finteen/login-bg-v3.png');
 
 export default function RegisterScreen() {
   const {verify}=useLocalSearchParams<{verify?:string}>();
-  const { register, resendVerification, verifyRegistration } = useAuth();
+  const { register, resendVerification, signInWithGoogle, verifyRegistration } = useAuth();
   const [step, setStep] = useState<'details' | 'otp'>(verify?'otp':'details');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState(verify??'');
@@ -42,6 +44,15 @@ export default function RegisterScreen() {
     setStep('otp'); setCooldown(60); setMessage('Mã xác minh 6 số đã được gửi tới email của bạn.');
   }
 
+  async function registerWithGoogle() {
+    if (busy) return;
+    setBusy(true); setMessage(''); setError('');
+    const result = await signInWithGoogle();
+    setBusy(false);
+    if (!result.ok) return setError(result.message);
+    router.replace(result.hasPlan ? '/(tabs)' : '/guest');
+  }
+
   async function submitOtp() {
     if (!/^\d{6}$/.test(otp)) return setError('Mã xác minh phải gồm đúng 6 chữ số.');
     setBusy(true); setError('');
@@ -70,6 +81,7 @@ export default function RegisterScreen() {
       <Field label="Mật khẩu" value={password} onChangeText={setPassword} placeholder="Tối thiểu 8 ký tự" secureTextEntry />
       <Field label="Nhập lại mật khẩu" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Nhập lại mật khẩu" secureTextEntry />
       <Submit busy={busy} label="Tạo tài khoản" onPress={submitDetails} />
+      {googleSignInAvailable ? <GoogleAuthButton disabled={busy} label="Đăng ký với Google" onPress={registerWithGoogle} /> : null}
       <Pressable onPress={() => router.replace('/login')} style={styles.link}><Text style={styles.linkText}>Đã có tài khoản? Đăng nhập</Text></Pressable>
     </> : <>
       <Text style={styles.label}>Mã xác minh</Text><TextInput autoFocus editable={!busy} keyboardType="number-pad" maxLength={6} onChangeText={(value) => setOtp(value.replace(/\D/g, ''))} onSubmitEditing={submitOtp} placeholder="000000" placeholderTextColor="#9AA69F" style={[styles.input, styles.otp]} value={otp} />
