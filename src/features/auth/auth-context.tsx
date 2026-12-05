@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import { ApiError, authApi, type Account, type AccountPlan, type TokenResult } from '@/api';
 import { setApiAccessToken, setApiUnauthorizedHandler } from '@/api/client';
 import { unregisterDevicePushToken, clearPushNotifications } from '@/features/notifications/push-notifications';
+import { GoogleSignInCancelled, requestFirebaseIdToken } from '@/features/auth/google-auth';
 
 const SESSION_KEY = 'finteen.account.session.v1';
 const MOBILE_ROLE_ERROR_MESSAGE =
@@ -29,7 +30,7 @@ export type Session = {
   expiresAt: number;
 };
 type Result = { ok: true; hasPlan?: boolean } | { ok: false; message: string; code?: number | null };
-type AuthContextValue = { isLoading: boolean; session: Session | null; refreshAccount: () => Promise<Result>; register: (email: string, password: string, displayName: string, phone?: string) => Promise<Result>; verifyRegistration: (email: string, otp: string) => Promise<Result>; resendVerification: (email: string) => Promise<Result>; setRole: (role: AccountRole) => Promise<Result>; signIn: (email: string, password: string) => Promise<Result>; changePassword: (oldPassword: string, newPassword: string) => Promise<Result>; signOut: () => Promise<void> };
+type AuthContextValue = { isLoading: boolean; session: Session | null; refreshAccount: () => Promise<Result>; register: (email: string, password: string, displayName: string, phone?: string) => Promise<Result>; verifyRegistration: (email: string, otp: string) => Promise<Result>; resendVerification: (email: string) => Promise<Result>; setRole: (role: AccountRole) => Promise<Result>; signIn: (email: string, password: string) => Promise<Result>; signInWithGoogle: () => Promise<Result>; changePassword: (oldPassword: string, newPassword: string) => Promise<Result>; signOut: () => Promise<void> };
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function messageOf(error: unknown) { return error instanceof ApiError || error instanceof Error ? error.message : 'Đã có lỗi xảy ra. Vui lòng thử lại.'; }
@@ -157,6 +158,22 @@ export function AuthProvider({ children }: PropsWithChildren) {
       return { ok: true };
     },
     async signIn(email, password) { try { const next = await establishSession(await authApi.login(email, password)); return { ok: true, hasPlan: next.account.plans.length > 0 }; } catch (error) { return { ok: false, message: messageOf(error), code:error instanceof ApiError?error.code:null }; } },
+    /**
+     * Google Sign-In trên Android → Firebase ID token của `finteen-fa26` → BE.
+     * 3020: email đã có tài khoản mật khẩu, KHÔNG tự gộp — hướng dẫn đăng nhập bằng mật khẩu.
+     */
+    async signInWithGoogle() {
+      try {
+        const next = await establishSession(await authApi.loginGoogle(await requestFirebaseIdToken()));
+        return { ok: true, hasPlan: next.account.plans.length > 0 };
+      } catch (error) {
+        if (error instanceof GoogleSignInCancelled) return { ok: false, message: error.message };
+        if (error instanceof ApiError && error.code === 3020) {
+          return { ok: false, message: 'Email này đã có tài khoản mật khẩu. Hãy đăng nhập bằng mật khẩu, rồi liên kết Google trong mục Tài khoản.', code: 3020 };
+        }
+        return { ok: false, message: messageOf(error), code: error instanceof ApiError ? error.code : null };
+      }
+    },
     async changePassword(oldPassword, newPassword) { try { await establishSession(await authApi.changePassword(oldPassword, newPassword),session?.role); return { ok: true }; } catch (error) { return { ok: false, message: messageOf(error) }; } },
     async signOut() { await clearSession(); },
   }), [isLoading, session]);
