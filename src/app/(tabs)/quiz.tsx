@@ -16,8 +16,8 @@ export default function QuizScreen() { return <TeacherQuiz/>; }
 
 export function ParentPostTests() {
   const [groups,setGroups]=useState<Group[]>([]); const [groupId,setGroupId]=useState(''); const [quizzes,setQuizzes]=useState<QuizSummary[]>([]); const [loading,setLoading]=useState(true); const [error,setError]=useState(''); const [results,setResults]=useState<QuizResults|null>(null); const [detail,setDetail]=useState<QuizDetail|null>(null); const [busy,setBusy]=useState(false);
-  const load=useCallback(async()=>{setLoading(true);setError('');try{const rows=(await groupsApi.list()??[]).filter(group=>group.context==='FAMILY');setGroups(rows);const selected=rows.some(group=>group.id===groupId)?groupId:(rows.find(group=>!group.closedAt)?.id||rows[0]?.id||'');setGroupId(selected);const items=selected?await quizzesApi.list(selected):[];setQuizzes((items??[]).filter(quiz=>quiz.kind==='POST_TEST'));}catch(reason){setError(messageOf(reason));}finally{setLoading(false);}},[groupId]);
-  useFocusEffect(useCallback(()=>{void load();},[load]));
+  const load=useCallback(async(silent=false)=>{if(!silent)setLoading(true);setError('');try{const rows=(await groupsApi.list()??[]).filter(group=>group.context==='FAMILY');setGroups(rows);const selected=rows.some(group=>group.id===groupId)?groupId:(rows.find(group=>!group.closedAt)?.id||rows[0]?.id||'');setGroupId(selected);const items=selected?await quizzesApi.list(selected):[];setQuizzes((items??[]).filter(quiz=>quiz.kind==='POST_TEST'));}catch(reason){setError(messageOf(reason));}finally{if(!silent)setLoading(false);}},[groupId]);
+  useFocusEffect(useCallback(()=>{void load();const timer=setInterval(()=>void load(true),30_000);return()=>clearInterval(timer);},[load]));
   async function selectGroup(id:string){setGroupId(id);setLoading(true);setError('');try{const items=await quizzesApi.list(id);setQuizzes((items??[]).filter(quiz=>quiz.kind==='POST_TEST'));}catch(reason){setError(messageOf(reason));}finally{setLoading(false);}}
   async function showResults(quiz:QuizSummary){setBusy(true);setError('');try{setResults(await quizzesApi.results(quiz.id));}catch(reason){setError(messageOf(reason));}finally{setBusy(false);}}
   async function showDetail(quiz:QuizSummary){setBusy(true);setError('');try{setDetail(await quizzesApi.get(quiz.id));}catch(reason){setError(messageOf(reason));}finally{setBusy(false);}}
@@ -48,11 +48,11 @@ function TeacherQuiz() {
       .catch((reason) => { if (alive) setError(messageOf(reason)); });
     return () => { alive = false; };
   }, [pushQuizId]);
-  const loadQuizzes=useCallback(async(id:string)=>{if(!id){setQuizzes([]);setLoading(false);return;}setLoading(true);setError('');try{setQuizzes(await quizzesApi.list(id)??[]);}catch(reason){setError(messageOf(reason));}finally{setLoading(false);}},[]);
+  const loadQuizzes=useCallback(async(id:string,silent=false)=>{if(!id){setQuizzes([]);if(!silent)setLoading(false);return;}if(!silent)setLoading(true);setError('');try{setQuizzes(await quizzesApi.list(id)??[]);}catch(reason){setError(messageOf(reason));}finally{if(!silent)setLoading(false);}},[]);
   // Route params are external navigation state and can change while this tab remains mounted.
   useFocusEffect(useCallback(()=>{if(!params.groupId)return;groupIdRef.current=params.groupId;setGroupId(params.groupId);setSearch('');setQuizStatus('ALL');void loadQuizzes(params.groupId);},[params.groupId,loadQuizzes]));
-  const loadWorkspace=useCallback(async()=>{setLoading(true);setError('');try{const rows=(await groupsApi.list()??[]).filter(g=>g.context==='CLASS');setGroups(rows);const currentId=groupIdRef.current;const selected=rows.some(row=>row.id===currentId)?currentId:(rows.find(g=>!g.closedAt)?.id||rows[0]?.id||'');groupIdRef.current=selected;setGroupId(selected);await loadQuizzes(selected);}catch(reason){setError(messageOf(reason));setLoading(false);}},[loadQuizzes]);
-  useFocusEffect(useCallback(()=>{void loadWorkspace();},[loadWorkspace]));
+  const loadWorkspace=useCallback(async(silent=false)=>{if(!silent)setLoading(true);setError('');try{const rows=(await groupsApi.list()??[]).filter(g=>g.context==='CLASS');setGroups(rows);const currentId=groupIdRef.current;const selected=rows.some(row=>row.id===currentId)?currentId:(rows.find(g=>!g.closedAt)?.id||rows[0]?.id||'');groupIdRef.current=selected;setGroupId(selected);await loadQuizzes(selected,silent);}catch(reason){setError(messageOf(reason));if(!silent)setLoading(false);}},[loadQuizzes]);
+  useFocusEffect(useCallback(()=>{void loadWorkspace();const timer=setInterval(()=>void loadWorkspace(true),30_000);return()=>clearInterval(timer);},[loadWorkspace]));
   function selectGroup(id:string){groupIdRef.current=id;setGroupId(id);setSearch('');setQuizStatus('ALL');void loadQuizzes(id);}
   const current=groups.find(g=>g.id===groupId); const stats=useMemo(()=>({draft:quizzes.filter(q=>!q.publishedAt).length,published:quizzes.filter(q=>q.publishedAt).length,submitted:quizzes.reduce((sum,q)=>sum+q.submittedCount,0)}),[quizzes]);
   const normalizedSearch=search.trim().toLocaleLowerCase('vi');

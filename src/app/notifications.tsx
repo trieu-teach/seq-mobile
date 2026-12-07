@@ -31,17 +31,21 @@ export default function NotificationsScreen() {
   const [busyAll, setBusyAll] = useState(false);
   const [error, setError] = useState('');
 
-  const load = useCallback(async (nextPage = 0, append = false) => {
-    if (append) setLoadingMore(true); else setLoading(true);
+  const load = useCallback(async (nextPage = 0, append = false, silent = false) => {
+    if (append) setLoadingMore(true); else if (!silent) setLoading(true);
     setError('');
     try {
       const result = await notificationsApi.list(nextPage, PAGE_SIZE);
       setItems((current) => append ? [...current, ...result.items.filter((item) => !current.some((old) => old.id === item.id))] : result.items);
       setPage(result.page); setTotalPages(result.totalPages); setUnreadCount(result.unreadCount);
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không thể tải thông báo.'); }
-    finally { setLoading(false); setLoadingMore(false); setRefreshing(false); }
+    finally { if (!silent) setLoading(false); setLoadingMore(false); setRefreshing(false); }
   }, []);
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    void load();
+    const timer = setInterval(() => void load(0, false, true), 30_000);
+    return () => clearInterval(timer);
+  }, [load]));
 
   const open = useCallback(async (item: AppNotification) => {
     if (!item.read) {

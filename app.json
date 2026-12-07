@@ -53,6 +53,12 @@
         "projectId": "59a846c2-4fc0-42b9-a199-4abc780b3031"
       }
     },
-    "owner": "trieungse182933"
+    "owner": "trieungse182933",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/59a846c2-4fc0-42b9-a199-4abc780b3031"
+    }
   }
 }

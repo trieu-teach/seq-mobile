@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { reportsApi, type ChapterReport, type ConceptReport, type ReportSummaryText, type ReportWrongItem, type SlotReport } from '@/api';
 import { NoticeBanner } from '@/components/feedback';
@@ -16,11 +16,9 @@ const finalStatusLabels: Record<string,string>={PARTIAL:'Tạm thời (còn chư
 export default function LearnerReportScreen(){
   const {session}=useAuth(); const teacher=session?.role==='TEACHER';
   const {id}=useLocalSearchParams<{id:string}>(); const [report,setReport]=useState<SlotReport|null>(null); const [loading,setLoading]=useState(true); const [error,setError]=useState('');
-  const load=useCallback(async()=>{if(!id)return;setLoading(true);setError('');try{setReport(await reportsApi.slot(id));}catch(reason){setError(reason instanceof Error?reason.message:'Không thể tải báo cáo học tập.');}finally{setLoading(false);}},[id]);
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(()=>{void load();},[load]);
+  const load=useCallback(async(silent=false)=>{if(!id)return;if(!silent)setLoading(true);setError('');try{setReport(await reportsApi.slot(id));}catch(reason){setError(reason instanceof Error?reason.message:'Không thể tải báo cáo học tập.');}finally{if(!silent)setLoading(false);}},[id]);
+  useFocusEffect(useCallback(()=>{void load();const timer=setInterval(()=>void load(true),30_000);return()=>clearInterval(timer);},[load]));
   const generating=Boolean(report?.chapters?.some((chapter)=>chapter.summary?.status==='GENERATING')||report?.finalReport?.summary?.status==='GENERATING');
-  useEffect(()=>{if(!generating)return;const timer=setInterval(()=>void load(),30_000);return()=>clearInterval(timer);},[generating,load]);
   if(loading&&!report)return <SafeAreaView style={styles.center}><ActivityIndicator color={colors.greenDark} size="large"/><Text style={styles.loading}>Đang tải báo cáo học tập…</Text></SafeAreaView>;
   if(!report)return <SafeAreaView style={styles.center}><NoticeBanner kind="error" message={error||'Chưa có dữ liệu báo cáo.'}/><Pressable onPress={()=>void load()} style={styles.primary}><Text style={styles.primaryText}>Thử lại</Text></Pressable></SafeAreaView>;
   const {learner,progress}=report;const completed=Number(progress.completedChapters)||report.chapters.length;const total=Number(progress.totalChapters)||Math.max(report.chapters.length,1);const percent=Math.min(100,Math.round(completed/total*100));

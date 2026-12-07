@@ -17,7 +17,7 @@ function dateLabel(value: string | null) {
 export default function ReportsScreen() {
   const { groupId: requestedGroupId } = useLocalSearchParams<{ groupId?: string }>();
   const { session } = useAuth();
-  const { error, group, loading, reload, reports, reportWarning } = useWorkspaceData();
+  const { error, group, loading, reload, reports, reportWarning } = useWorkspaceData(undefined, 30_000);
   const [groupId, setGroupId] = useState(requestedGroupId ?? '');
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
@@ -36,7 +36,7 @@ export default function ReportsScreen() {
   }) ?? [];
   const summary = report?.summary;
   const completion = summary?.totalChapters ? Math.min(100, summary.chaptersCompleted / summary.totalChapters * 100) : 0;
-  return <Screen title="Báo cáo học tập" subtitle={teacher ? 'Theo dõi tiến độ và kết quả của học sinh' : 'Theo dõi tiến độ và kết quả học tập của con'} action={<Pressable accessibilityLabel="Làm mới báo cáo" onPress={reload} style={styles.refresh}><Text style={styles.refreshText}>↻</Text></Pressable>}>
+  return <Screen title="Báo cáo học tập" subtitle={teacher ? 'Theo dõi tiến độ và kết quả của học sinh' : 'Theo dõi tiến độ và kết quả học tập của con'} action={<Pressable accessibilityLabel="Làm mới báo cáo" onPress={() => void reload()} style={styles.refresh}><Text style={styles.refreshText}>↻</Text></Pressable>}>
     {loading ? <ActivityIndicator color={colors.greenDark} size="large" /> : null}
     {error ? <NoticeBanner kind="error" message={error} /> : null}
     {reportWarning ? <NoticeBanner kind="error" message={reportWarning} /> : null}

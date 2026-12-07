@@ -103,6 +103,15 @@ export async function requestFirebaseIdToken(): Promise<string> {
     throw new Error('Máy chưa có Google Play Services nên không đăng nhập Google được.');
   }
 
+  // The legacy Android SDK remembers the last account and may return it without
+  // showing the chooser. This button is an explicit interactive sign-in, so
+  // clear only the app's Google session first to let the user choose again.
+  try {
+    await GoogleSignin.signOut();
+  } catch {
+    throw new Error('Không thể đặt lại tài khoản Google đã chọn. Hãy thử lại.');
+  }
+
   const response = await GoogleSignin.signIn().catch((error: unknown) => {
     if (isErrorWithCode(error) && error.code === statusCodes.SIGN_IN_CANCELLED) {
       throw new GoogleSignInCancelled();

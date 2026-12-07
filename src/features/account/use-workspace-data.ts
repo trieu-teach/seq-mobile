@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { entitlementsApi, groupsApi, reportsApi, type Entitlement, type Group, type GroupReport, type Slot, type SlotQuota } from '@/api';
 import { useAuth } from '@/features/auth/auth-context';
 
-export function useWorkspaceData(selectedGroupId?: string) {
+export function useWorkspaceData(selectedGroupId?: string, refreshIntervalMs?: number) {
   const reloadRequest = useRef(0);
   const { session } = useAuth();
   const [entitlements, setEntitlements] = useState<Entitlement[]>([]);
@@ -18,14 +18,15 @@ export function useWorkspaceData(selectedGroupId?: string) {
   const [error, setError] = useState('');
   const context = session?.role === 'TEACHER' ? 'CLASS' : 'FAMILY';
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (silent = false) => {
     const requestId = ++reloadRequest.current;
     if (!session) {
       setLoading(false); setError(''); setEntitlements([]);
       setGroups([]); setSlots([]); setCapacity(null); setQuota(null); setReport(null); setReports([]); setReportWarning('');
       return;
     }
-    setLoading(true); setError('');
+    if (!silent) setLoading(true);
+    setError('');
     try {
       const [nextEntitlements, nextGroups, quotaResponse] = await Promise.all([entitlementsApi.list(), groupsApi.list(), groupsApi.quota()]);
       if (requestId !== reloadRequest.current) return;
@@ -51,10 +52,15 @@ export function useWorkspaceData(selectedGroupId?: string) {
     } catch (reason) {
       if (requestId !== reloadRequest.current) return;
       setError(reason instanceof Error ? reason.message : 'Không tải được dữ liệu từ máy chủ.');
-    } finally { if (requestId === reloadRequest.current) setLoading(false); }
+    } finally { if (requestId === reloadRequest.current && !silent) setLoading(false); }
   }, [context, selectedGroupId, session]);
 
-  useFocusEffect(useCallback(() => { void reload(); }, [reload]));
+  useFocusEffect(useCallback(() => {
+    void reload();
+    if (!refreshIntervalMs) return;
+    const timer = setInterval(() => void reload(true), refreshIntervalMs);
+    return () => clearInterval(timer);
+  }, [refreshIntervalMs, reload]));
   const contextGroups = groups.filter((item) => item.context === context).sort((a, b) => Number(Boolean(a.closedAt)) - Number(Boolean(b.closedAt)));
   const openGroups = contextGroups.filter((item) => !item.closedAt);
   const group = openGroups.find((item) => item.id === selectedGroupId) ?? openGroups[0] ?? null;

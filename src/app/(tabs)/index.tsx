@@ -17,7 +17,7 @@ const parentArt = require("../../../assets/images/finteen/dashboard-parent-bg-v2
 export default function DashboardScreen() {
   const { session } = useAuth();
   const [selectedGroupId, setSelectedGroupId] = useState("");
-  const { capacity, entitlement, error, group, loading, openGroups, quota, reload, report, slots } = useWorkspaceData(selectedGroupId);
+  const { capacity, entitlement, error, group, loading, openGroups, quota, reload, report, slots } = useWorkspaceData(selectedGroupId, 30_000);
   const teacher = session?.role === "TEACHER";
   const active = slots.filter((slot) => slot.status === "ACTIVE");
   const limit = Number(group?.slotLimit) || Number(quota?.limit) || (teacher ? 40 : 4);
@@ -97,7 +97,7 @@ export default function DashboardScreen() {
 
       <View style={styles.sectionHeader}>
         <View><Text style={styles.sectionEyebrow}>CẬP NHẬT GẦN ĐÂY</Text><Text style={styles.sectionTitle}>{teacher ? "Học sinh trong lớp" : "Hồ sơ trong gia đình"}</Text></View>
-        <Pressable accessibilityLabel="Làm mới danh sách" onPress={reload} style={styles.refreshButton}><SymbolView name={{ ios: "arrow.clockwise", android: "refresh", web: "refresh" }} size={19} tintColor={colors.greenDark} type="monochrome" /></Pressable>
+        <Pressable accessibilityLabel="Làm mới danh sách" onPress={() => void reload()} style={styles.refreshButton}><SymbolView name={{ ios: "arrow.clockwise", android: "refresh", web: "refresh" }} size={19} tintColor={colors.greenDark} type="monochrome" /></Pressable>
       </View>
 
       {active.length ? (
